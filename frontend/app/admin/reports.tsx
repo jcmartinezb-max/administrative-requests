@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { 
   Alert,
   Platform,
@@ -94,10 +94,13 @@ export default function AdminReports() {
   const [selectedMonthKey, setSelectedMonthKey] = useState(monthOptions[0].key);
   const [requests, setRequests] = useState<AdministrativeRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [lastSyncedAt, setLastSyncedAt] = useState<Date | null>(null);
 
   const selectedMonth = monthOptions.find(month => month.key === selectedMonthKey) || monthOptions[0];
 
-  const fetchReportData = async () => {
+  const reportRangeLabel = `${selectedMonth.startDate.toLocaleDateString('es-CO')} - ${new Date(selectedMonth.endDate.getTime() - 1).toLocaleDateString('es-CO')}`;
+
+  const fetchReportData = useCallback(async () => {
     try {
       setLoading(true);
       const data = await requestService.getByDateRange(
@@ -105,17 +108,18 @@ export default function AdminReports() {
         selectedMonth.endDate.toISOString(),
       );
       setRequests(data);
+      setLastSyncedAt(new Date());
     } catch (error) {
       console.error('Error fetching report data:', error);
       Alert.alert('No se pudo cargar el reporte', 'Verifique la conexión con la base de datos e inténtelo nuevamente.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedMonth.startDate, selectedMonth.endDate]);
 
   useEffect(() => {
     fetchReportData();
-  }, [selectedMonthKey]);
+  }, [fetchReportData]);
 
   const reportStats = useMemo(() => {
     const resolvedRequests = requests.filter(request => request.status === 'resuelto');
@@ -154,6 +158,8 @@ export default function AdminReports() {
     ]);
     const summaryRows = [
       ['Mes', selectedMonth.label],
+      ['Rango consultado en BD', reportRangeLabel],
+      ['Fuente', 'Supabase: administrative_requests'],
       ['Total solicitudes', reportStats.total],
       ['Resueltas', reportStats.resolved],
       ['Activas', reportStats.active],
@@ -212,12 +218,20 @@ export default function AdminReports() {
             <View style={styles.sectionHeader}>
               <View>
                 <Text style={styles.sectionKicker}>INFORMES</Text>
-                <Text style={styles.sectionTitle}>Generación de Reportes</Text>
+                <Text style={styles.sectionTitle}>Analítica & Reportes</Text>
               </View>
               <TouchableOpacity style={styles.refreshBtn} onPress={fetchReportData} disabled={loading}>
                 <Ionicons name="refresh" size={18} color={COLORS.accent} />
                 <Text style={styles.refreshText}>Actualizar BD</Text>
               </TouchableOpacity>
+            </View>
+
+            <View style={styles.sourcePanel}>
+              <Ionicons name="server-outline" size={18} color={COLORS.accent} />
+              <Text style={styles.sourceText}>
+                Datos del mes seleccionado consultados directamente desde la tabla administrative_requests de Supabase.
+                {lastSyncedAt ? ` Última consulta: ${lastSyncedAt.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}.` : ''}
+              </Text>
             </View>
 
             <View style={styles.grid}>
@@ -259,8 +273,8 @@ function Sidebar() {
         <View style={styles.logoCircle}>
           <Ionicons name="bar-chart-outline" size={40} color={COLORS.white} />
         </View>
-        <Text style={styles.sideTitle}>Reportes</Text>
-        <Text style={styles.sideSubTitle}>Analítica de Gestión</Text>
+        <Text style={styles.sideTitle}>Analítica & Reportes</Text>
+        <Text style={styles.sideSubTitle}>Gestión mensual</Text>
         <View style={styles.sideDivider} />
         <Text style={styles.sideDesc}>
           Analice el rendimiento de los servicios administrativos y optimice los recursos institucionales con datos en vivo desde la base de datos.
@@ -306,6 +320,7 @@ function MonthSelector({ months, selectedKey, onSelect, loading }: { months: Mon
               key={month.key}
               style={[styles.monthChip, active && styles.monthChipActive]}
               onPress={() => onSelect(month.key)}
+              disabled={loading && !active}
             >
               <Ionicons name="calendar-outline" size={16} color={active ? COLORS.white : COLORS.accent} />
               <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>{month.label}</Text>
@@ -400,6 +415,8 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 26, fontWeight: '900', color: COLORS.primary, marginTop: 4 },
   refreshBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EFF6FF', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12 },
   refreshText: { color: COLORS.accent, fontWeight: '900', fontSize: 12 },
+  sourcePanel: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 16, padding: 14, marginBottom: 18 },
+  sourceText: { flex: 1, color: COLORS.primarySoft, fontSize: 13, lineHeight: 19, fontWeight: '700' },
 
   grid: { gap: 15 },
   card: { backgroundColor: COLORS.white, borderRadius: 24, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 18, borderWidth: 1, borderColor: COLORS.line, overflow: 'hidden',

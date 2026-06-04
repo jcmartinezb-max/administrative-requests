@@ -31,6 +31,8 @@ const COLORS = {
   line: '#E2E8F0',
   bg: '#F8FAFC',
   card: 'rgba(255, 255, 255, 0.9)',
+  cardDark: '#111827',
+  cardDarkLine: 'rgba(255,255,255,0.14)',
   success: '#10B981',
   warning: '#F59E0B'
 };
@@ -43,7 +45,8 @@ const SERVICES = [
     icon: 'people-circle-outline',
     color: '#E63946', // Confident Red
     route: '/requests/visitors',
-    desc: 'Gestione el ingreso de personal externo con seguridad.'
+    desc: 'Gestione el ingreso de personal externo con seguridad.',
+    gradient: ['#2A1114', '#111827'],
   },
   {
     id: 'transport',
@@ -52,7 +55,8 @@ const SERVICES = [
     icon: 'car-sport-outline',
     color: '#0077B6', // Deep Ocean Blue
     route: '/requests/transport',
-    desc: 'Solicite traslados para misiones oficiales de la entidad.'
+    desc: 'Solicite traslados para misiones oficiales de la entidad.',
+    gradient: ['#0B2135', '#111827'],
   },
   {
     id: 'maintenance',
@@ -61,7 +65,8 @@ const SERVICES = [
     icon: 'construct-outline',
     color: '#2A9D8F', // Teal/Green
     route: '/requests/maintenance',
-    desc: 'Reporte fallas en infraestructura y servicios generales.'
+    desc: 'Reporte fallas en infraestructura y servicios generales.',
+    gradient: ['#0C2A29', '#111827'],
   },
   {
     id: 'rooms',
@@ -70,7 +75,8 @@ const SERVICES = [
     icon: 'calendar-clear-outline',
     color: '#7209B7', // Royal Purple
     route: '/requests/rooms',
-    desc: 'Reserve salas de juntas y auditorios institucionales.'
+    desc: 'Reserve salas de juntas y auditorios institucionales.',
+    gradient: ['#241038', '#111827'],
   },
   {
     id: 'parking',
@@ -79,7 +85,8 @@ const SERVICES = [
     icon: 'navigate-circle-outline',
     color: '#F4A261', // Sand/Orange
     route: '/requests/parking',
-    desc: 'Solicite cupos de parqueadero permanentes y temporales.'
+    desc: 'Solicite cupos de parqueadero permanentes y temporales.',
+    gradient: ['#35200F', '#111827'],
   },
 ];
 
@@ -330,30 +337,30 @@ function ServiceCard({ item, width, onPress }: any) {
       <Animated.View style={{ transform: [{ scale }] }}>
         <View style={[styles.serviceCard, { width: width }]}>
           <LinearGradient
-            colors={['#1a1a2e', '#16213e']}
+            colors={item.gradient}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={StyleSheet.absoluteFill}
           />
           <View style={styles.cardWatermark}>
-            <Ionicons name={item.icon} size={118} color={`${item.color}12`} />
+            <Ionicons name={item.icon} size={118} color={`${item.color}18`} />
           </View>
           
           <View style={styles.cardInfo}>
-            <View style={[styles.cardIconCircle, { backgroundColor: item.color, shadowColor: item.color }]}>
-              <Ionicons name={item.icon} size={28} color={COLORS.white} />
+            <View style={[styles.cardIconCircle, { backgroundColor: `${item.color}22`, borderColor: `${item.color}66`, shadowColor: item.color }]}>
+              <Ionicons name={item.icon} size={28} color={item.color} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.cardTitle, { color: COLORS.white }]}>{item.title}</Text>
-              <Text style={[styles.cardSub, { color: item.color, opacity: 1 }]}>{item.subtitle}</Text>
+              <Text style={styles.cardTitle}>{item.title}</Text>
+              <Text style={[styles.cardSub, { color: item.color }]}>{item.subtitle}</Text>
             </View>
           </View>
 
-          <Text style={[styles.cardDesc, { color: 'rgba(255, 255, 255, 0.8)' }]} numberOfLines={3}>{item.desc}</Text>
+          <Text style={styles.cardDesc} numberOfLines={3}>{item.desc}</Text>
 
           <View style={styles.cardBottom}>
             <LinearGradient
-              colors={[item.color, `${item.color}E6`]}
+              colors={[`${item.color}F2`, `${item.color}CC`]}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
               style={styles.solidButton}
@@ -441,21 +448,21 @@ const styles = StyleSheet.create({
   viewAllText: { color: COLORS.primary, fontWeight: '800', fontSize: 14 },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 20 },
-  serviceCard: { height: 260, borderRadius: 32, padding: 24, backgroundColor: '#1a1a2e', overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', justifyContent: 'space-between',
+  serviceCard: { height: 260, borderRadius: 32, padding: 24, backgroundColor: COLORS.cardDark, overflow: 'hidden', borderWidth: 1, borderColor: COLORS.cardDarkLine, justifyContent: 'space-between',
     ...Platform.select({
       ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.3, shadowRadius: 20 },
       android: { elevation: 15 },
-      web: { boxShadow: '0 10px 30px rgba(0,0,0,0.3)' }
+      web: { boxShadow: '0 18px 40px rgba(15,23,42,0.24)' }
     })
   },
   cardWatermark: { position: 'absolute', right: -20, top: -20, transform: [{ rotate: '-15deg' }] },
-  cardInfo: { flexDirection: 'row', gap: 15, alignItems: 'center', marginBottom: 20, minHeight: 58 },
-  cardIconCircle: { width: 56, height: 56, borderRadius: 20, justifyContent: 'center', alignItems: 'center', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 12 },
+  cardInfo: { flexDirection: 'row', gap: 15, alignItems: 'center', marginBottom: 20, minHeight: 62 },
+  cardIconCircle: { width: 56, height: 56, borderRadius: 20, justifyContent: 'center', alignItems: 'center', borderWidth: 1, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.35, shadowRadius: 10, elevation: 12 },
   cardTitle: { fontSize: 18, fontWeight: '900', color: COLORS.white, letterSpacing: -0.3, flexShrink: 1 },
-  cardSub: { fontSize: 13, fontWeight: '800', marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.5 },
-  cardDesc: { minHeight: 60, fontSize: 14, color: 'rgba(255, 255, 255, 0.8)', lineHeight: 20 },
+  cardSub: { fontSize: 12, fontWeight: '900', marginTop: 3, textTransform: 'uppercase', letterSpacing: 0.6 },
+  cardDesc: { minHeight: 60, fontSize: 14, color: 'rgba(255, 255, 255, 0.78)', lineHeight: 20 },
   cardBottom: { marginTop: 18 },
-  solidButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 14, borderRadius: 16, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 8 },
+  solidButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 14, borderRadius: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 8 },
   solidButtonText: { fontSize: 15, fontWeight: '800' },
 
   requestsContainer: { gap: 12 },
