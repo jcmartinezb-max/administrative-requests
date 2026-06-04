@@ -21,7 +21,19 @@ export const requestService = {
       .from('administrative_requests')
       .select('*')
       .order('created_at', { ascending: false });
-    
+
+    if (error) throw error;
+    return data as AdministrativeRequest[];
+  },
+
+  async getByDateRange(startDate: string, endDate: string) {
+    const { data, error } = await supabase
+      .from('administrative_requests')
+      .select('*')
+      .gte('created_at', startDate)
+      .lt('created_at', endDate)
+      .order('created_at', { ascending: false });
+
     if (error) throw error;
     return data as AdministrativeRequest[];
   },
@@ -32,7 +44,7 @@ export const requestService = {
       .select('*')
       .eq('id', id)
       .single();
-    
+
     if (error) throw error;
     return data as AdministrativeRequest;
   },
@@ -43,7 +55,7 @@ export const requestService = {
       .insert([request])
       .select()
       .single();
-    
+
     if (error) throw error;
     return data as AdministrativeRequest;
   },
@@ -55,7 +67,7 @@ export const requestService = {
       .eq('id', id)
       .select()
       .single();
-    
+
     if (error) throw error;
     return data as AdministrativeRequest;
   },
@@ -65,7 +77,7 @@ export const requestService = {
       .from('administrative_requests')
       .delete()
       .eq('id', id);
-    
+
     if (error) throw error;
   }
 };

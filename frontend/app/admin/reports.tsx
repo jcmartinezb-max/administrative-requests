@@ -1,17 +1,18 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { 
-  View, 
-  Text, 
-  StyleSheet, 
-  ScrollView, 
-  TouchableOpacity, 
-  useWindowDimensions, 
-  Platform 
+  Alert,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
+import { AdministrativeRequest, requestService } from '../../lib/requestService';
 
 const COLORS = {
   primary: '#0F172A',
@@ -25,16 +26,170 @@ const COLORS = {
   line: '#E2E8F0',
   success: '#10B981',
   warning: '#F59E0B',
+  danger: '#EF4444',
 };
+
+const CATEGORY_META = {
+  visitors: { title: 'Ingreso Visitantes', icon: 'people-circle-outline', color: '#E63946', desc: 'Registros y accesos de personal externo.' },
+  rooms: { title: 'Uso de Salas', icon: 'business', color: '#7209B7', desc: 'Reservas y ocupación de espacios.' },
+  transport: { title: 'Gasto Transporte', icon: 'car', color: '#0077B6', desc: 'Solicitudes de vehículos oficiales.' },
+  maintenance: { title: 'Incidentes Locativos', icon: 'build', color: '#2A9D8F', desc: 'Mantenimientos y reportes resueltos.' },
+  parking: { title: 'Parqueadero', icon: 'navigate-circle-outline', color: '#F4A261', desc: 'Cupos y accesos de parqueadero.' },
+} as const;
+
+type CategoryKey = keyof typeof CATEGORY_META;
+
+type MonthOption = {
+  key: string;
+  label: string;
+  shortLabel: string;
+  startDate: Date;
+  endDate: Date;
+};
+
+type ReportStats = {
+  total: number;
+  resolved: number;
+  active: number;
+  uniqueUsers: number;
+  effectiveness: number;
+  averageResponseDays: number;
+  byCategory: Record<CategoryKey, number>;
+};
+
+const formatMonthLabel = (date: Date, month: 'long' | 'short' = 'long') => (
+  date.toLocaleDateString('es-CO', { month, year: 'numeric' })
+);
+
+const buildMonthOptions = () => {
+  const current = new Date();
+  current.setDate(1);
+  current.setHours(0, 0, 0, 0);
+
+  return Array.from({ length: 12 }, (_, index) => {
+    const startDate = new Date(current.getFullYear(), current.getMonth() - index, 1);
+    const endDate = new Date(startDate.getFullYear(), startDate.getMonth() + 1, 1);
+
+    return {
+      key: `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}`,
+      label: formatMonthLabel(startDate),
+      shortLabel: formatMonthLabel(startDate, 'short'),
+      startDate,
+      endDate,
+    };
+  });
+};
+
+const getDaysBetween = (start: string, end: string) => {
+  const diff = new Date(end).getTime() - new Date(start).getTime();
+  return Math.max(diff / (1000 * 60 * 60 * 24), 0);
+};
+
+const escapeCsv = (value: string | number) => `"${String(value).replace(/"/g, '""')}"`;
 
 export default function AdminReports() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= 1024;
+  const monthOptions = useMemo(() => buildMonthOptions(), []);
+  const [selectedMonthKey, setSelectedMonthKey] = useState(monthOptions[0].key);
+  const [requests, setRequests] = useState<AdministrativeRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const selectedMonth = monthOptions.find(month => month.key === selectedMonthKey) || monthOptions[0];
+
+  const fetchReportData = async () => {
+    try {
+      setLoading(true);
+      const data = await requestService.getByDateRange(
+        selectedMonth.startDate.toISOString(),
+        selectedMonth.endDate.toISOString(),
+      );
+      setRequests(data);
+    } catch (error) {
+      console.error('Error fetching report data:', error);
+      Alert.alert('No se pudo cargar el reporte', 'Verifique la conexión con la base de datos e inténtelo nuevamente.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchReportData();
+  }, [selectedMonthKey]);
+
+  const reportStats = useMemo(() => {
+    const resolvedRequests = requests.filter(request => request.status === 'resuelto');
+    const activeRequests = requests.filter(request => !['resuelto', 'rechazado'].includes(request.status));
+    const uniqueUsers = new Set(requests.map(request => request.user_id).filter(Boolean)).size;
+    const averageResponseDays = resolvedRequests.length === 0
+      ? 0
+      : resolvedRequests.reduce((sum, request) => sum + getDaysBetween(request.created_at, request.updated_at), 0) / resolvedRequests.length;
+
+    const byCategory = Object.keys(CATEGORY_META).reduce((acc, key) => {
+      acc[key as CategoryKey] = requests.filter(request => request.category === key).length;
+      return acc;
+    }, {} as Record<CategoryKey, number>);
+
+    return {
+      total: requests.length,
+      resolved: resolvedRequests.length,
+      active: activeRequests.length,
+      uniqueUsers,
+      effectiveness: requests.length === 0 ? 0 : Math.round((resolvedRequests.length / requests.length) * 100),
+      averageResponseDays: Number(averageResponseDays.toFixed(1)),
+      byCategory,
+    };
+  }, [requests]);
+
+  const handleGenerateReport = () => {
+    const header = ['ID', 'Fecha', 'Categoria', 'Titulo', 'Estado', 'Prioridad', 'Usuario'];
+    const rows = requests.map(request => [
+      request.id,
+      new Date(request.created_at).toLocaleString('es-CO'),
+      request.category,
+      request.title,
+      request.status,
+      request.priority,
+      request.user_id,
+    ]);
+    const summaryRows = [
+      ['Mes', selectedMonth.label],
+      ['Total solicitudes', reportStats.total],
+      ['Resueltas', reportStats.resolved],
+      ['Activas', reportStats.active],
+      ['Efectividad', `${reportStats.effectiveness}%`],
+      ['Tiempo promedio respuesta', `${reportStats.averageResponseDays} dias`],
+      ['Usuarios', reportStats.uniqueUsers],
+    ];
+    const csv = [
+      ['Reporte consolidado', selectedMonth.label].map(escapeCsv).join(','),
+      '',
+      ...summaryRows.map(row => row.map(escapeCsv).join(',')),
+      '',
+      header.map(escapeCsv).join(','),
+      ...rows.map(row => row.map(escapeCsv).join(',')),
+    ].join('\n');
+
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `reporte-administrativo-${selectedMonth.key}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+      return;
+    }
+
+    Alert.alert(
+      `Reporte ${selectedMonth.label}`,
+      `Solicitudes: ${reportStats.total}\nResueltas: ${reportStats.resolved}\nActivas: ${reportStats.active}\nEfectividad: ${reportStats.effectiveness}%`,
+    );
+  };
 
   return (
     <View style={styles.container}>
       <View style={{ flex: 1, flexDirection: isDesktop ? 'row' : 'column' }}>
-        
         {isDesktop && <Sidebar />}
 
         <ScrollView 
@@ -42,34 +197,51 @@ export default function AdminReports() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          <HeroSection isDesktop={isDesktop} />
+          <HeroSection isDesktop={isDesktop} selectedMonth={selectedMonth.label} />
           
           <View style={styles.contentPadding}>
-            <KPISection />
+            <MonthSelector
+              months={monthOptions}
+              selectedKey={selectedMonthKey}
+              onSelect={setSelectedMonthKey}
+              loading={loading}
+            />
+
+            <KPISection stats={reportStats} loading={loading} />
 
             <View style={styles.sectionHeader}>
               <View>
                 <Text style={styles.sectionKicker}>INFORMES</Text>
                 <Text style={styles.sectionTitle}>Generación de Reportes</Text>
               </View>
+              <TouchableOpacity style={styles.refreshBtn} onPress={fetchReportData} disabled={loading}>
+                <Ionicons name="refresh" size={18} color={COLORS.accent} />
+                <Text style={styles.refreshText}>Actualizar BD</Text>
+              </TouchableOpacity>
             </View>
 
             <View style={styles.grid}>
-              <ReportCard title="Consumo Mensual" icon="calendar" color="#3B82F6" desc="Resumen de gastos y consumos mensuales." />
-              <ReportCard title="Uso de Salas" icon="business" color="#7209B7" desc="Estadísticas de reserva y ocupación." />
-              <ReportCard title="Gasto Transporte" icon="car" color="#0077B6" desc="Kilometraje y misiones oficiales." />
-              <ReportCard title="Incidentes Locativos" icon="build" color="#2A9D8F" desc="Reportes de mantenimiento resueltos." />
+              {(Object.keys(CATEGORY_META) as CategoryKey[]).map(category => (
+                <ReportCard
+                  key={category}
+                  title={CATEGORY_META[category].title}
+                  icon={CATEGORY_META[category].icon}
+                  color={CATEGORY_META[category].color}
+                  desc={CATEGORY_META[category].desc}
+                  count={reportStats.byCategory[category]}
+                />
+              ))}
             </View>
 
-            <TouchableOpacity style={styles.generateBtn}>
+            <TouchableOpacity style={styles.generateBtn} onPress={handleGenerateReport} disabled={loading}>
               <LinearGradient
                 colors={[COLORS.primary, COLORS.primarySoft]}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
-                style={styles.generateGradient}
+                style={[styles.generateGradient, loading && styles.disabled]}
               >
                 <Ionicons name="download-outline" size={24} color={COLORS.white} />
-                <Text style={styles.generateText}>Descargar Reporte Consolidado (PDF)</Text>
+                <Text style={styles.generateText}>Generar Reporte Consolidado ({selectedMonth.shortLabel})</Text>
               </LinearGradient>
             </TouchableOpacity>
           </View>
@@ -91,14 +263,14 @@ function Sidebar() {
         <Text style={styles.sideSubTitle}>Analítica de Gestión</Text>
         <View style={styles.sideDivider} />
         <Text style={styles.sideDesc}>
-          Analice el rendimiento de los servicios administrativos y optimice los recursos institucionales.
+          Analice el rendimiento de los servicios administrativos y optimice los recursos institucionales con datos en vivo desde la base de datos.
         </Text>
       </View>
     </View>
   );
 }
 
-function HeroSection({ isDesktop }: any) {
+function HeroSection({ isDesktop, selectedMonth }: { isDesktop: boolean; selectedMonth: string }) {
   return (
     <View style={styles.hero}>
       <LinearGradient 
@@ -110,23 +282,55 @@ function HeroSection({ isDesktop }: any) {
       <View style={[styles.heroInner, !isDesktop && { paddingTop: 40 }]}>
         <Text style={styles.heroKicker}>REPORTE Y ESTADÍSTICA</Text>
         <Text style={styles.heroTitle}>Informes de Gestión</Text>
-        <Text style={styles.heroSub}>Visualice el impacto de los servicios administrativos</Text>
+        <Text style={styles.heroSub}>Datos administrativos de {selectedMonth}</Text>
       </View>
     </View>
   );
 }
 
-function KPISection() {
+function MonthSelector({ months, selectedKey, onSelect, loading }: { months: MonthOption[]; selectedKey: string; onSelect: (key: string) => void; loading: boolean }) {
   return (
-    <View style={styles.kpiRow}>
-      <KPICard label="Efectividad" value="92%" color={COLORS.success} icon="trending-up" />
-      <KPICard label="T. Respuesta" value="1.5d" color={COLORS.accent} icon="time" />
-      <KPICard label="Usuarios" value="450" color={COLORS.primarySoft} icon="people" />
+    <View style={styles.monthPanel}>
+      <View style={styles.monthHeader}>
+        <View>
+          <Text style={styles.sectionKicker}>PERIODO</Text>
+          <Text style={styles.monthTitle}>Seleccionar mes del reporte</Text>
+        </View>
+        {loading && <Text style={styles.loadingText}>Consultando BD...</Text>}
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.monthList}>
+        {months.map(month => {
+          const active = month.key === selectedKey;
+          return (
+            <TouchableOpacity
+              key={month.key}
+              style={[styles.monthChip, active && styles.monthChipActive]}
+              onPress={() => onSelect(month.key)}
+            >
+              <Ionicons name="calendar-outline" size={16} color={active ? COLORS.white : COLORS.accent} />
+              <Text style={[styles.monthChipText, active && styles.monthChipTextActive]}>{month.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
 
-function KPICard({ label, value, color, icon }: any) {
+function KPISection({ stats, loading }: { stats: ReportStats; loading: boolean }) {
+  const display = loading ? '...' : undefined;
+
+  return (
+    <View style={styles.kpiRow}>
+      <KPICard label="Efectividad" value={display || `${stats.effectiveness}%`} color={COLORS.success} icon="trending-up" />
+      <KPICard label="T. Respuesta" value={display || `${stats.averageResponseDays}d`} color={COLORS.accent} icon="time" />
+      <KPICard label="Usuarios" value={display || String(stats.uniqueUsers)} color={COLORS.primarySoft} icon="people" />
+      <KPICard label="Solicitudes" value={display || String(stats.total)} color={COLORS.warning} icon="file-tray-full" />
+    </View>
+  );
+}
+
+function KPICard({ label, value, color, icon }: { label: string; value: string; color: string; icon: any }) {
   return (
     <View style={styles.kpiCard}>
       <View style={[styles.kpiIcon, { backgroundColor: `${color}15` }]}>
@@ -138,7 +342,7 @@ function KPICard({ label, value, color, icon }: any) {
   );
 }
 
-function ReportCard({ title, icon, color, desc }: any) {
+function ReportCard({ title, icon, color, desc, count }: { title: string; icon: any; color: string; desc: string; count: number }) {
   return (
     <TouchableOpacity style={styles.card}>
       <BlurView intensity={20} tint="light" style={StyleSheet.absoluteFill} />
@@ -146,7 +350,10 @@ function ReportCard({ title, icon, color, desc }: any) {
         <Ionicons name={icon} size={28} color={color} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={styles.cardTitle}>{title}</Text>
+        <View style={styles.cardTitleRow}>
+          <Text style={styles.cardTitle}>{title}</Text>
+          <Text style={[styles.cardCount, { color }]}>{count}</Text>
+        </View>
         <Text style={styles.cardDesc} numberOfLines={2}>{desc}</Text>
       </View>
       <Ionicons name="chevron-forward" size={20} color={COLORS.muted} />
@@ -165,7 +372,6 @@ const styles = StyleSheet.create({
   sideDesc: { color: 'rgba(255,255,255,0.8)', fontSize: 16, lineHeight: 24 },
 
   scrollContent: { paddingBottom: 60 },
-  headerContainer: { paddingBottom: 10 },
   hero: { height: 160, width: '100%', overflow: 'hidden', borderBottomRightRadius: 40 },
   heroInner: { flex: 1, paddingHorizontal: 25, justifyContent: 'center' },
   heroKicker: { color: 'rgba(255,255,255,0.6)', fontSize: 12, fontWeight: '900', letterSpacing: 2 },
@@ -173,15 +379,27 @@ const styles = StyleSheet.create({
   heroSub: { color: 'rgba(255,255,255,0.7)', fontSize: 14, marginTop: 5 },
 
   contentPadding: { paddingHorizontal: 25 },
-  kpiRow: { flexDirection: 'row', gap: 12, marginTop: 20 },
-  kpiCard: { flex: 1, backgroundColor: COLORS.white, borderRadius: 20, padding: 15, alignItems: 'center', borderWidth: 1, borderColor: COLORS.line },
+  monthPanel: { marginTop: 24, backgroundColor: COLORS.white, borderRadius: 24, padding: 18, borderWidth: 1, borderColor: COLORS.line },
+  monthHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, alignItems: 'center', marginBottom: 14 },
+  monthTitle: { fontSize: 20, fontWeight: '900', color: COLORS.primary, marginTop: 4 },
+  loadingText: { color: COLORS.muted, fontSize: 12, fontWeight: '800' },
+  monthList: { gap: 10, paddingRight: 4 },
+  monthChip: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: COLORS.line, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: COLORS.white },
+  monthChipActive: { backgroundColor: COLORS.accent, borderColor: COLORS.accent },
+  monthChipText: { color: COLORS.primary, fontWeight: '800', textTransform: 'capitalize' },
+  monthChipTextActive: { color: COLORS.white },
+
+  kpiRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 20 },
+  kpiCard: { flex: 1, minWidth: 135, backgroundColor: COLORS.white, borderRadius: 20, padding: 15, alignItems: 'center', borderWidth: 1, borderColor: COLORS.line },
   kpiIcon: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginBottom: 10 },
   kpiValue: { fontSize: 22, fontWeight: '900', color: COLORS.primary },
   kpiLabel: { fontSize: 11, fontWeight: '700', color: COLORS.muted, marginTop: 2 },
 
-  sectionHeader: { marginTop: 35, marginBottom: 20 },
+  sectionHeader: { marginTop: 35, marginBottom: 20, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 },
   sectionKicker: { color: COLORS.accent, fontWeight: '900', fontSize: 11, letterSpacing: 2 },
   sectionTitle: { fontSize: 26, fontWeight: '900', color: COLORS.primary, marginTop: 4 },
+  refreshBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#EFF6FF', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12 },
+  refreshText: { color: COLORS.accent, fontWeight: '900', fontSize: 12 },
 
   grid: { gap: 15 },
   card: { backgroundColor: COLORS.white, borderRadius: 24, padding: 20, flexDirection: 'row', alignItems: 'center', gap: 18, borderWidth: 1, borderColor: COLORS.line, overflow: 'hidden',
@@ -192,10 +410,13 @@ const styles = StyleSheet.create({
     })
   },
   iconBox: { width: 60, height: 60, borderRadius: 20, justifyContent: 'center', alignItems: 'center' },
+  cardTitleRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   cardTitle: { fontSize: 17, fontWeight: '800', color: COLORS.primary },
+  cardCount: { fontSize: 24, fontWeight: '900' },
   cardDesc: { fontSize: 13, color: COLORS.muted, marginTop: 4, fontWeight: '500' },
 
   generateBtn: { marginTop: 40, borderRadius: 20, overflow: 'hidden' },
-  generateGradient: { height: 64, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12 },
-  generateText: { color: COLORS.white, fontSize: 16, fontWeight: '800' }
+  generateGradient: { minHeight: 64, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 14 },
+  generateText: { color: COLORS.white, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  disabled: { opacity: 0.7 },
 });
