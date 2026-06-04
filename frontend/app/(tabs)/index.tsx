@@ -109,7 +109,7 @@ export default function DashboardScreen() {
   const isTablet = width >= 768 && width < 1024;
 
   const getCardWidth = () => {
-    if (isDesktop) return (width - 450) / 3; // Sidebar (380) + padding
+    if (isDesktop) return Math.max(240, (width - 450) / 3); // Sidebar (380) + padding
     if (isTablet) return (width - 60) / 2;
     return width - 40;
   };
@@ -141,7 +141,7 @@ export default function DashboardScreen() {
   const stats = useMemo(() => {
     return {
       total: requests.length,
-      active: requests.filter(r => !['resuelto', 'rechazada'].includes(r.status.toLowerCase())).length
+      active: requests.filter(r => !['resuelto', 'rechazado'].includes(r.status.toLowerCase())).length
     };
   }, [requests]);
 
@@ -336,7 +336,7 @@ function ServiceCard({ item, width, onPress }: any) {
             style={StyleSheet.absoluteFill}
           />
           <View style={styles.cardWatermark}>
-            <Ionicons name={item.icon} size={120} color={`${item.color}10`} />
+            <Ionicons name={item.icon} size={118} color={`${item.color}12`} />
           </View>
           
           <View style={styles.cardInfo}>
@@ -349,7 +349,7 @@ function ServiceCard({ item, width, onPress }: any) {
             </View>
           </View>
 
-          <Text style={[styles.cardDesc, { color: 'rgba(255, 255, 255, 0.8)' }]} numberOfLines={2}>{item.desc}</Text>
+          <Text style={[styles.cardDesc, { color: 'rgba(255, 255, 255, 0.8)' }]} numberOfLines={3}>{item.desc}</Text>
 
           <View style={styles.cardBottom}>
             <LinearGradient
@@ -441,7 +441,7 @@ const styles = StyleSheet.create({
   viewAllText: { color: COLORS.primary, fontWeight: '800', fontSize: 14 },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 20 },
-  serviceCard: { height: 260, borderRadius: 32, padding: 24, backgroundColor: '#1a1a2e', overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)',
+  serviceCard: { height: 260, borderRadius: 32, padding: 24, backgroundColor: '#1a1a2e', overflow: 'hidden', borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', justifyContent: 'space-between',
     ...Platform.select({
       ios: { shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.3, shadowRadius: 20 },
       android: { elevation: 15 },
@@ -449,12 +449,12 @@ const styles = StyleSheet.create({
     })
   },
   cardWatermark: { position: 'absolute', right: -20, top: -20, transform: [{ rotate: '-15deg' }] },
-  cardInfo: { flexDirection: 'row', gap: 15, alignItems: 'center', marginBottom: 20 },
+  cardInfo: { flexDirection: 'row', gap: 15, alignItems: 'center', marginBottom: 20, minHeight: 58 },
   cardIconCircle: { width: 56, height: 56, borderRadius: 20, justifyContent: 'center', alignItems: 'center', shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 12 },
-  cardTitle: { fontSize: 18, fontWeight: '900', color: COLORS.white, letterSpacing: -0.3 },
+  cardTitle: { fontSize: 18, fontWeight: '900', color: COLORS.white, letterSpacing: -0.3, flexShrink: 1 },
   cardSub: { fontSize: 13, fontWeight: '800', marginTop: 2, textTransform: 'uppercase', letterSpacing: 0.5 },
-  cardDesc: { fontSize: 14, color: 'rgba(255, 255, 255, 0.8)', lineHeight: 20 },
-  cardBottom: { marginTop: 'auto' },
+  cardDesc: { minHeight: 60, fontSize: 14, color: 'rgba(255, 255, 255, 0.8)', lineHeight: 20 },
+  cardBottom: { marginTop: 18 },
   solidButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 14, borderRadius: 16, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 8, elevation: 8 },
   solidButtonText: { fontSize: 15, fontWeight: '800' },
 
